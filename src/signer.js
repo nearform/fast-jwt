@@ -7,8 +7,10 @@ const {
   esAlgorithms,
   rsaAlgorithms,
   edAlgorithms,
+  mlDsaAlgorithms,
   detectPrivateKeyAlgorithm,
   ensureSecretIsNotEmpty,
+  createAsymmetricKey,
   createSignature
 } = require('./crypto')
 const { TokenError } = require('./error')
@@ -16,7 +18,14 @@ const { getAsyncKey, ensurePromiseCallback, assertFiniteNonNegativeNumber } = re
 const { createPrivateKey, createSecretKey } = require('node:crypto')
 const { parse: parseMs } = require('@lukeed/ms')
 
-const supportedAlgorithms = new Set([...hsAlgorithms, ...esAlgorithms, ...rsaAlgorithms, ...edAlgorithms, 'none'])
+const supportedAlgorithms = new Set([
+  ...hsAlgorithms,
+  ...esAlgorithms,
+  ...rsaAlgorithms,
+  ...edAlgorithms,
+  ...mlDsaAlgorithms,
+  'none'
+])
 
 const supportedAlgorithmsList = Array.from(supportedAlgorithms).join(', ')
 
@@ -33,6 +42,8 @@ function checkIsCompatibleAlgorithm(expected, actual) {
   } else if (expectedType === 'ES' || expectedType === 'Ed') {
     // ES and Ed must match
     valid = expectedType === actualType || (expectedType === 'ES' && actual === 'ENCRYPTED')
+  } else if (expectedType === 'ML') {
+    valid = expected === actual
   }
 
   if (!valid) {
@@ -50,7 +61,7 @@ function prepareKeyOrSecret(key, algorithm) {
     return createSecretKey(key)
   }
 
-  return createPrivateKey(key)
+  return createAsymmetricKey(key, algorithm, createPrivateKey)
 }
 
 const nonFiniteTimeOptionWarning = { code: 'FAST_JWT_NON_FINITE_TIME_OPTION' }

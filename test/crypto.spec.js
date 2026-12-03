@@ -6,7 +6,13 @@ const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 
 const { createVerifier, createSigner } = require('../src')
-const { hsAlgorithms, rsaAlgorithms, detectPrivateKeyAlgorithm, detectPublicKeyAlgorithms } = require('../src/crypto')
+const {
+  hsAlgorithms,
+  rsaAlgorithms,
+  mlDsaAlgorithms,
+  detectPrivateKeyAlgorithm,
+  detectPublicKeyAlgorithms
+} = require('../src/crypto')
 
 const start = Math.floor(Date.now() / 1000)
 
@@ -18,7 +24,10 @@ const privateKeys = {
   RS: readFileSync(resolve(__dirname, '../benchmarks/keys/rs-512-private.key')),
   PS: readFileSync(resolve(__dirname, '../benchmarks/keys/ps-512-private.key')),
   Ed25519: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-25519-private.key')),
-  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-private.key'))
+  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-private.key')),
+  'ML-DSA-44': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-44-private.key')),
+  'ML-DSA-65': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-65-private.key')),
+  'ML-DSA-87': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-87-private.key'))
 }
 
 const publicKeys = {
@@ -29,7 +38,10 @@ const publicKeys = {
   RS: readFileSync(resolve(__dirname, '../benchmarks/keys/rs-512-public.key')),
   PS: readFileSync(resolve(__dirname, '../benchmarks/keys/ps-512-public.key')),
   Ed25519: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-25519-public.key')),
-  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-public.key'))
+  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-public.key')),
+  'ML-DSA-44': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-44-public.key')),
+  'ML-DSA-65': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-65-public.key')),
+  'ML-DSA-87': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-87-public.key'))
 }
 
 const detectedAlgorithms = {
@@ -121,6 +133,13 @@ describe('detectPrivateKeyAlgorithm', () => {
     })
   }
 
+  for (const algorithm of mlDsaAlgorithms) {
+    const privateKey = privateKeys[algorithm]
+
+    test(`${algorithm} keys should be recognized as ${algorithm}`, t => {
+      t.assert.equal(detectPrivateKeyAlgorithm(privateKey), algorithm)
+    })
+  }
   test('malformed or encrypted key objects must be rejected', t => {
     t.assert.throws(() => detectPrivateKeyAlgorithm({}), {
       message: 'The private key must be a string or a buffer.'
@@ -293,6 +312,13 @@ describe('detectPublicKeyAlgorithms', () => {
     })
   }
 
+  for (const algorithm of mlDsaAlgorithms) {
+    const publicKey = publicKeys[algorithm]
+
+    test(`${algorithm} keys should be recognized as ${algorithm}`, t => {
+      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(publicKey), [algorithm])
+    })
+  }
   test('empty key should return "none"', t => {
     t.assert.equal(detectPublicKeyAlgorithms(), 'none')
   })

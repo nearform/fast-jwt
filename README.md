@@ -21,9 +21,9 @@ npm install fast-jwt
 
 Create a signer function by calling `createSigner` and providing one or more of the following options:
 
-- `key`: A string or a buffer containing the secret for `HS*` algorithms or the PEM encoded private key for `RS*`, `PS*`, `ES*` and `EdDSA` algorithms. If the `key` is a passphrase protected private key it must be an object (more details below). The key can also be a function accepting a Node style callback or a function returning a promise. This is the only mandatory option, which MUST NOT be provided if the token algorithm is `none`. An empty string or buffer is rejected as an `HS*` secret, including when returned by a key function.
+- `key`: A string or a buffer containing the secret for `HS*` algorithms or the PEM encoded private key for `RS*`, `PS*`, `ES*`, `EdDSA` and `ML-DSA*` algorithms. If the `key` is a passphrase protected private key it must be an object (more details below). The key can also be a function accepting a Node style callback or a function returning a promise. This is the only mandatory option, which MUST NOT be provided if the token algorithm is `none`. An empty string or buffer is rejected as an `HS*` secret, including when returned by a key function.
 
-- `algorithm`: The algorithm to use to sign the token. The default value is autodetected from the key, using `RS256` for RSA private keys, `HS256` for plain secrets and the corresponding `ES` or `EdDSA` algorithms for EC or Ed\* private keys.
+- `algorithm`: The algorithm to use to sign the token. The default value is autodetected from the key, using `RS256` for RSA private keys, `HS256` for plain secrets and the corresponding `ES`, `EdDSA` or `ML-DSA` algorithms for EC, Ed\* or ML-DSA private keys.
 
 - `mutatePayload`: If set to `true`, the original payload will be modified in place (via `Object.assign`) by the signing function. This is useful if you need a raw reference to the payload after claims have been applied to it but before it has been encoded into a token. Default is `false`.
 
@@ -142,7 +142,7 @@ const sections = decodeComplete(token)
 
 Create a verifier function by calling `createVerifier` and providing one or more of the following options:
 
-- `key`: A string or a buffer containing the secret for `HS*` algorithms or the PEM encoded public key for `RS*`, `PS*`, `ES*` and `EdDSA` algorithms. The key can also be a function accepting a Node style callback or a function returning a promise. This option is mandatory unless `none` is the only allowed algorithm, in which case it MUST be omitted, an empty string or `null`. To verify unsigned tokens, omit the key and set `algorithms` to `['none']`. An empty string or `null` is rejected whenever any other algorithm is allowed.
+- `key`: A string or a buffer containing the secret for `HS*` algorithms or the PEM encoded public key for `RS*`, `PS*`, `ES*`, `EdDSA` and `ML-DSA*` algorithms. The key can also be a function accepting a Node style callback or a function returning a promise. This option is mandatory unless `none` is the only allowed algorithm, in which case it MUST be omitted, an empty string or `null`. To verify unsigned tokens, omit the key and set `algorithms` to `['none']`. An empty string or `null` is rejected whenever any other algorithm is allowed.
 
 - `algorithms`: List of strings with the names of the allowed algorithms. By default, all algorithms are accepted.
 
@@ -249,22 +249,25 @@ rm "$PRIVATE_PEM.pub"
 
 This is the lisf of currently supported algorithms:
 
-| Name    | Description                                                             |
-| ------- | ----------------------------------------------------------------------- |
-| `none`  | Empty algorithm - The token signature section will be empty             |
-| `HS256` | HMAC using SHA-256 hash algorithm                                       |
-| `HS384` | HMAC using SHA-384 hash algorithm                                       |
-| `HS512` | HMAC using SHA-512 hash algorithm                                       |
-| `ES256` | ECDSA using P-256 curve and SHA-256 hash algorithm                      |
-| `ES384` | ECDSA using P-384 curve and SHA-384 hash algorithm                      |
-| `ES512` | ECDSA using P-521 curve and SHA-512 hash algorithm                      |
-| `RS256` | RSASSA-PKCS1-v1_5 using SHA-256 hash algorithm                          |
-| `RS384` | RSASSA-PKCS1-v1_5 using SHA-384 hash algorithm                          |
-| `RS512` | RSASSA-PKCS1-v1_5 using SHA-512 hash algorithm                          |
-| `PS256` | RSASSA-PSS using SHA-256 hash algorithm                                 |
-| `PS384` | RSASSA-PSS using SHA-384 hash algorithm                                 |
-| `PS512` | RSASSA-PSS using SHA-512 hash algorithm                                 |
-| `EdDSA` | EdDSA tokens using Ed25519 or Ed448 keys, only supported on Node.js 12+ |
+| Name        | Description                                                             |
+| ----------- | ----------------------------------------------------------------------- |
+| `none`      | Empty algorithm - The token signature section will be empty             |
+| `HS256`     | HMAC using SHA-256 hash algorithm                                       |
+| `HS384`     | HMAC using SHA-384 hash algorithm                                       |
+| `HS512`     | HMAC using SHA-512 hash algorithm                                       |
+| `ES256`     | ECDSA using P-256 curve and SHA-256 hash algorithm                      |
+| `ES384`     | ECDSA using P-384 curve and SHA-384 hash algorithm                      |
+| `ES512`     | ECDSA using P-521 curve and SHA-512 hash algorithm                      |
+| `RS256`     | RSASSA-PKCS1-v1_5 using SHA-256 hash algorithm                          |
+| `RS384`     | RSASSA-PKCS1-v1_5 using SHA-384 hash algorithm                          |
+| `RS512`     | RSASSA-PKCS1-v1_5 using SHA-512 hash algorithm                          |
+| `PS256`     | RSASSA-PSS using SHA-256 hash algorithm                                 |
+| `PS384`     | RSASSA-PSS using SHA-384 hash algorithm                                 |
+| `PS512`     | RSASSA-PSS using SHA-512 hash algorithm                                 |
+| `EdDSA`     | EdDSA tokens using Ed25519 or Ed448 keys, only supported on Node.js 12+ |
+| `ML-DSA-44` | ML-DSA tokens using ML-DSA-44 keys, only supported on Node.js 24.6.0+   |
+| `ML-DSA-65` | ML-DSA tokens using ML-DSA-65 keys, only supported on Node.js 24.6.0+   |
+| `ML-DSA-87` | ML-DSA tokens using ML-DSA-87 keys, only supported on Node.js 24.6.0+   |
 
 ## Caching
 

@@ -3,6 +3,7 @@
 const { generateKeyPair } = require('node:crypto')
 const { writeFileSync } = require('node:fs')
 const { resolve } = require('node:path')
+const { isMlDsaSupported } = require('../../src/crypto')
 
 const passProtectedKeyPassphrase = 'secret'
 const configurations = {
@@ -11,14 +12,20 @@ const configurations = {
   rs: { 512: null },
   pprs: { 512: null },
   ps: { 512: null },
-  ed: { 25519: null, 448: null }
+  ed: { 25519: null, 448: null },
+  ml: { 'dsa-44': null, 'dsa-65': null, 'dsa-87': null }
 }
 
 for (const [prefix, configuration] of Object.entries(configurations)) {
-  if (prefix === 'ed') {
+  if (prefix === 'ed' || prefix === 'ml') {
+    if (prefix === 'ml' && !isMlDsaSupported()) {
+      console.warn('Skipping ML-DSA keys: this Node.js runtime has no ML-DSA support (OpenSSL 3.5 or later).')
+      continue
+    }
+
     for (const namedCurve of Object.keys(configuration)) {
       generateKeyPair(
-        `ed${namedCurve}`,
+        prefix === 'ed' ? `ed${namedCurve}` : `ml-${namedCurve}`,
         {
           publicKeyEncoding: {
             type: 'spki',

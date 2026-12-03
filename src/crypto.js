@@ -7,6 +7,7 @@ const {
   createSign,
   timingSafeEqual,
   createPublicKey,
+  generateKeyPairSync,
   constants: {
     RSA_PKCS1_PSS_PADDING,
     RSA_PSS_SALTLEN_DIGEST,
@@ -52,6 +53,14 @@ const ecCurves = {
   '1.3.132.0.35': { bits: '512', names: ['P-521', 'secp521r1'] }
 }
 
+const mlDsaOids = {
+  '2.16.840.1.101.3.4.3.17': 'ML-DSA-44',
+  '2.16.840.1.101.3.4.3.18': 'ML-DSA-65',
+  '2.16.840.1.101.3.4.3.19': 'ML-DSA-87'
+}
+
+const mlDsaAlgorithms = Object.values(mlDsaOids)
+
 const PrivateKey = asn.define('PrivateKey', function () {
   this.seq().obj(
     this.key('version').int(),
@@ -82,6 +91,34 @@ function ensureSecretIsNotEmpty(secret) {
   if (secret.length === 0) {
     throw new TokenError(TokenError.codes.invalidKey, 'The key cannot be an empty string or buffer.')
   }
+}
+
+// ML-DSA needs a runtime with OpenSSL 3.5 or later: probing it turns an opaque
+// "unsupported key type" failure into an explicit, actionable error.
+let mlDsaSupport
+
+function isMlDsaSupported() {
+  if (mlDsaSupport === undefined) {
+    try {
+      generateKeyPairSync('ml-dsa-44')
+      mlDsaSupport = true
+    } catch {
+      mlDsaSupport = false
+    }
+  }
+
+  return mlDsaSupport
+}
+
+function createAsymmetricKey(key, algorithm, createKey) {
+  if (mlDsaAlgorithms.includes(algorithm) && !isMlDsaSupported()) {
+    throw new TokenError(
+      TokenError.codes.unsupportedAlgorithm,
+      `The ${algorithm} algorithm requires Node.js 24.6.0 or later with OpenSSL 3.5 or later.`
+    )
+  }
+
+  return createKey(key)
 }
 
 function cacheSet(cache, key, value, error) {
@@ -192,6 +229,10 @@ function performDetectPrivateKeyAlgorithm(key, providedAlgorithm) {
       keyData = PrivateKey.decode(pem, 'pem', { label: 'PRIVATE KEY' })
       oid = keyData.algorithm.algorithm.join('.')
 
+      if (mlDsaOids[oid]) {
+        return mlDsaOids[oid]
+      }
+
       switch (oid) {
         case '1.2.840.113549.1.1.1': // RSA
           return 'RS256'
@@ -249,6 +290,10 @@ function performDetectPublicKeyAlgorithms(key) {
 
   const keyData = PublicKey.decode(resolvedKey, 'pem', { label: 'PUBLIC KEY' })
   const oid = keyData.algorithm.algorithm.join('.')
+  if (mlDsaOids[oid]) {
+    return [mlDsaOids[oid]]
+  }
+
   let curveId
 
   switch (oid) {
@@ -376,7 +421,9 @@ function createSignature(algorithm, key, input) {
         raw = createSign(alg).update(input).sign(options).toString('base64')
         break
       case 'Ed':
+      case 'ML':
         raw = directSign(undefined, Buffer.from(input, 'utf-8'), key).toString('base64')
+        break
     }
 
     return raw.replace(base64UrlMatcher, base64UrlReplacer)
@@ -399,7 +446,7 @@ function verifySignature(algorithm, key, input, signature) {
       } catch {
         return false
       }
-    } else if (type === 'Ed') {
+    } else if (type === 'Ed' || type === 'ML') {
       return directVerify(undefined, Buffer.from(input, 'utf-8'), key, signature)
     }
 
@@ -428,6 +475,9 @@ module.exports = {
   rsaAlgorithms,
   esAlgorithms,
   edAlgorithms,
+  mlDsaAlgorithms,
+  isMlDsaSupported,
+  createAsymmetricKey,
   detectPrivateKeyAlgorithm,
   detectPublicKeyAlgorithms,
   ensureSecretIsNotEmpty,
