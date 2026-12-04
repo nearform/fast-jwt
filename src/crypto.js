@@ -42,10 +42,10 @@ const pemBeginMatcher = /-----BEGIN [A-Z0-9 ]+?-----/
 const privateKeysCache = new Cache(1000)
 const publicKeysCache = new Cache(1000)
 
-const hsAlgorithms = ['HS256', 'HS384', 'HS512']
-const esAlgorithms = ['ES256', 'ES384', 'ES512']
-const rsaAlgorithms = ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512']
-const edAlgorithms = ['EdDSA']
+const hsAlgorithms = new Set(['HS256', 'HS384', 'HS512'])
+const esAlgorithms = new Set(['ES256', 'ES384', 'ES512'])
+const rsaAlgorithms = new Set(['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512'])
+const edAlgorithms = new Set(['EdDSA'])
 const ecCurves = {
   '1.2.840.10045.3.1.7': { bits: '256', names: ['P-256', 'prime256v1'] },
   '1.3.132.0.10': { bits: '256', names: ['secp256k1'] },
@@ -59,7 +59,7 @@ const mlDsaOids = {
   '2.16.840.1.101.3.4.3.19': 'ML-DSA-87'
 }
 
-const mlDsaAlgorithms = Object.values(mlDsaOids)
+const mlDsaAlgorithms = new Set(Object.values(mlDsaOids))
 
 const PrivateKey = asn.define('PrivateKey', function () {
   this.seq().obj(
@@ -111,7 +111,7 @@ function isMlDsaSupported() {
 }
 
 function createAsymmetricKey(key, algorithm, createKey) {
-  if (mlDsaAlgorithms.includes(algorithm) && !isMlDsaSupported()) {
+  if (mlDsaAlgorithms.has(algorithm) && !isMlDsaSupported()) {
     throw new TokenError(
       TokenError.codes.unsupportedAlgorithm,
       `The ${algorithm} algorithm requires Node.js 24.6.0 or later with OpenSSL 3.5 or later.`
@@ -186,7 +186,7 @@ function assertNotAsymmetricJwkJson(trimmedKey) {
 function performDetectPrivateKeyAlgorithm(key, providedAlgorithm) {
   const trimmedKey = key.trim()
 
-  if (hsAlgorithms.includes(providedAlgorithm)) {
+  if (hsAlgorithms.has(providedAlgorithm)) {
     // the key string might look like a public/private key, but it should be used as a raw string
     return providedAlgorithm
   }
@@ -265,7 +265,7 @@ function performDetectPublicKeyAlgorithms(key) {
     assertNotAsymmetricJwkJson(trimmedKey)
 
     // Not a PEM, assume a plain secret
-    return hsAlgorithms
+    return [...hsAlgorithms]
   }
 
   const publicKeyPemMatch = pem.match(publicKeyPemMatcher)
@@ -274,7 +274,7 @@ function performDetectPublicKeyAlgorithms(key) {
     throw new TokenError(TokenError.codes.invalidKey, 'Private keys are not supported for verifying.')
   } else if (publicKeyPemMatch && publicKeyPemMatch[1] === 'RSA') {
     // pkcs1 format - Can only be RSA key
-    return rsaAlgorithms
+    return [...rsaAlgorithms]
   } else if (!publicKeyPemMatch && !pem.startsWith(publicKeyX509CertMatcher)) {
     // The leading PEM header is neither a public key nor a certificate. Refuse
     // rather than scanning past it (asn1 would) so this matches the private path
@@ -298,7 +298,7 @@ function performDetectPublicKeyAlgorithms(key) {
 
   switch (oid) {
     case '1.2.840.113549.1.1.1': // RSA
-      return rsaAlgorithms
+      return [...rsaAlgorithms]
     case '1.2.840.10045.2.1': // EC
       curveId = keyData.algorithm.parameters.join('.')
       break
@@ -359,7 +359,7 @@ function detectPublicKeyAlgorithms(key, providedAlgorithms) {
 
   // If all provided algorithms are HS, skip detection and caching entirely
   // since the key might look like a PEM but should be used as a raw HMAC secret
-  if (providedAlgorithms && providedAlgorithms.length && providedAlgorithms.every(a => hsAlgorithms.includes(a))) {
+  if (providedAlgorithms && providedAlgorithms.length && providedAlgorithms.every(a => hsAlgorithms.has(a))) {
     return providedAlgorithms
   }
 

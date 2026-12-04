@@ -42,7 +42,7 @@ function prepareKeyOrSecret(key, algorithm) {
     key = Buffer.from(key, 'utf-8')
   }
 
-  if (hsAlgorithms.includes(algorithm)) {
+  if (hsAlgorithms.has(algorithm)) {
     ensureSecretIsNotEmpty(key)
     return createSecretKey(key)
   }

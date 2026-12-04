@@ -45,9 +45,9 @@ const publicKeys = {
 }
 
 const detectedAlgorithms = {
-  HS: hsAlgorithms,
-  RS: rsaAlgorithms,
-  PS: rsaAlgorithms
+  HS: [...hsAlgorithms],
+  RS: [...rsaAlgorithms],
+  PS: [...rsaAlgorithms]
 }
 
 const invalidPrivatePKCS8 = `-----BEGIN PRIVATE KEY-----
@@ -392,7 +392,10 @@ describe('detectPublicKeyAlgorithms', () => {
   // an RSA/EC/Ed public key to be misclassified as an HMAC secret.
   test('RSA public key with leading whitespace must be detected as RSA (not HMAC)', t => {
     for (const prefix of leadingWhitespacePrefixes) {
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(prefix + publicKeys.RS.toString('utf-8')), rsaAlgorithms)
+      t.assert.deepStrictEqual(
+        detectPublicKeyAlgorithms(prefix + publicKeys.RS.toString('utf-8')),
+        detectedAlgorithms.RS
+      )
     }
   })
 
@@ -465,7 +468,7 @@ describe('detectPublicKeyAlgorithms', () => {
     test('a bare array of symmetric (kty=oct) JWKs is still usable as an HMAC secret', t => {
       const keys = [{ kty: 'oct', k: 'c2VjcmV0c2VjcmV0c2VjcmV0' }]
 
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(JSON.stringify(keys)), hsAlgorithms)
+      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(JSON.stringify(keys)), detectedAlgorithms.HS)
     })
 
     test('rejects a JWK/JWKS with leading or trailing whitespace', t => {
@@ -480,15 +483,15 @@ describe('detectPublicKeyAlgorithms', () => {
     test('a genuine symmetric (kty=oct) JWK is still usable as an HMAC secret', t => {
       const jwk = { kty: 'oct', k: 'c2VjcmV0c2VjcmV0c2VjcmV0' }
 
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(JSON.stringify(jwk)), hsAlgorithms)
+      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(JSON.stringify(jwk)), detectedAlgorithms.HS)
     })
 
     test('a plain non-JSON string is still usable as an HMAC secret', t => {
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms('some-plain-secret'), hsAlgorithms)
+      t.assert.deepStrictEqual(detectPublicKeyAlgorithms('some-plain-secret'), detectedAlgorithms.HS)
     })
 
     test('malformed JSON-looking text falls back to a plain secret without throwing', t => {
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms('{not valid json'), hsAlgorithms)
+      t.assert.deepStrictEqual(detectPublicKeyAlgorithms('{not valid json'), detectedAlgorithms.HS)
     })
   })
 
@@ -496,7 +499,10 @@ describe('detectPublicKeyAlgorithms', () => {
   // asymmetric public key to be misclassified as an HMAC secret (RSA -> HS256 confusion).
   test('RSA public key with non-whitespace prefix must be detected as RSA (not HMAC)', t => {
     for (const prefix of leadingNonWhitespacePrefixes) {
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(prefix + publicKeys.RS.toString('utf-8')), rsaAlgorithms)
+      t.assert.deepStrictEqual(
+        detectPublicKeyAlgorithms(prefix + publicKeys.RS.toString('utf-8')),
+        detectedAlgorithms.RS
+      )
     }
   })
 
