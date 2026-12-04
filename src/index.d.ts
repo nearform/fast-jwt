@@ -13,6 +13,9 @@ export type Algorithm =
   | 'PS384'
   | 'PS512'
   | 'EdDSA'
+  | 'ML-DSA-44'
+  | 'ML-DSA-65'
+  | 'ML-DSA-87'
 
 export type TokenValidationErrorCode = typeof TOKEN_ERROR_CODES[keyof typeof TOKEN_ERROR_CODES]
 
@@ -119,6 +122,7 @@ export const TOKEN_ERROR_CODES: {
   readonly invalidType: 'FAST_JWT_INVALID_TYPE';
   readonly invalidOption: 'FAST_JWT_INVALID_OPTION';
   readonly invalidAlgorithm: 'FAST_JWT_INVALID_ALGORITHM';
+  readonly unsupportedAlgorithm: 'FAST_JWT_UNSUPPORTED_ALGORITHM';
   readonly invalidClaimType: 'FAST_JWT_INVALID_CLAIM_TYPE';
   readonly invalidClaimValue: 'FAST_JWT_INVALID_CLAIM_VALUE';
   readonly invalidKey: 'FAST_JWT_INVALID_KEY';

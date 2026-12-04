@@ -1,12 +1,13 @@
 'use strict'
 
-const { createHash, createHmac } = require('node:crypto')
+const { createHash, createHmac, sign: nodeSign } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const { describe, test } = require('node:test')
 const vm = require('node:vm')
 
 const { createSigner, createVerifier, TokenError } = require('../src')
+const { isMlDsaSupported } = require('../src/crypto')
 const { hashToken } = require('../src/utils')
 
 async function expectWarnings(code, count, fn) {
@@ -64,7 +65,10 @@ const privateKeys = {
   PPRS: readFileSync(resolve(__dirname, '../benchmarks/keys/pprs-512-private.key')),
   PS: readFileSync(resolve(__dirname, '../benchmarks/keys/ps-512-private.key')),
   Ed25519: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-25519-private.key')),
-  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-private.key'))
+  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-private.key')),
+  'ML-DSA-44': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-44-private.key')),
+  'ML-DSA-65': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-65-private.key')),
+  'ML-DSA-87': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-87-private.key'))
 }
 
 const publicKeys = {
@@ -77,7 +81,10 @@ const publicKeys = {
   PPRS: readFileSync(resolve(__dirname, '../benchmarks/keys/pprs-512-public.key')),
   PS: readFileSync(resolve(__dirname, '../benchmarks/keys/ps-512-public.key')),
   Ed25519: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-25519-public.key')),
-  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-public.key'))
+  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-public.key')),
+  'ML-DSA-44': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-44-public.key')),
+  'ML-DSA-65': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-65-public.key')),
+  'ML-DSA-87': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-87-public.key'))
 }
 
 function verify(token, options, callback) {
@@ -361,6 +368,55 @@ describe('createVerifier', () => {
 
       await t.assert.rejects(async () => verify('TOKEN', { algorithms: ['HS256'], key: () => 'secret' }), {
         message: 'The token is malformed.'
+      })
+    })
+  })
+
+  describe('ML-DSA', () => {
+    test('verifies a token signed with ML-DSA-44', { skip: !isMlDsaSupported() }, t => {
+      const token = createSigner({ algorithm: 'ML-DSA-44', key: privateKeys['ML-DSA-44'] })({ a: 1 })
+
+      t.assert.equal(verify(token, { key: publicKeys['ML-DSA-44'] }).a, 1)
+    })
+
+    test('rejects a token signed with a different ML-DSA variant', { skip: !isMlDsaSupported() }, t => {
+      const token = createSigner({ algorithm: 'ML-DSA-65', key: privateKeys['ML-DSA-65'] })({ a: 1 })
+
+      t.assert.throws(() => verify(token, { key: publicKeys['ML-DSA-44'] }), {
+        message: 'The token algorithm is invalid.'
+      })
+    })
+
+    test('rejects a token labeled with an algorithm the key cannot produce', t => {
+      const header = Buffer.from(JSON.stringify({ alg: 'ML-DSA-44', typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ a: 1 })).toString('base64url')
+      const signature = nodeSign(null, Buffer.from(`${header}.${payload}`), privateKeys.Ed25519).toString('base64url')
+      const token = `${header}.${payload}.${signature}`
+
+      t.assert.throws(() => verify(token, { key: publicKeys.Ed25519, algorithms: ['EdDSA', 'ML-DSA-44'] }), {
+        message: 'The token signature is invalid.',
+        code: TokenError.codes.invalidSignature
+      })
+    })
+
+    test('rejects a token with a tampered signature', { skip: !isMlDsaSupported() }, t => {
+      const token = createSigner({ algorithm: 'ML-DSA-44', key: privateKeys['ML-DSA-44'] })({ a: 1 })
+      const [header, payload, signature] = token.split('.')
+      const tampered = `${header}.${payload}.${signature[0] === 'A' ? 'B' : 'A'}${signature.slice(1)}`
+
+      t.assert.throws(() => verify(tampered, { key: publicKeys['ML-DSA-44'] }), {
+        message: 'The token signature is invalid.'
+      })
+    })
+
+    test('fails with an explicit error on runtimes without ML-DSA support', { skip: isMlDsaSupported() }, t => {
+      const header = Buffer.from(JSON.stringify({ alg: 'ML-DSA-44', typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ a: 1 })).toString('base64url')
+      const token = `${header}.${payload}.${Buffer.from('signature').toString('base64url')}`
+
+      t.assert.throws(() => verify(token, { key: publicKeys['ML-DSA-44'], algorithms: ['ML-DSA-44'] }), {
+        message: 'The ML-DSA-44 algorithm requires Node.js 24.6.0 or later with OpenSSL 3.5 or later.',
+        code: TokenError.codes.unsupportedAlgorithm
       })
     })
   })

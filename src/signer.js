@@ -7,8 +7,11 @@ const {
   esAlgorithms,
   rsaAlgorithms,
   edAlgorithms,
+  mlDsaAlgorithms,
   detectPrivateKeyAlgorithm,
   ensureSecretIsNotEmpty,
+  createAsymmetricKey,
+  keyCanProduceAlgorithm,
   createSignature
 } = require('./crypto')
 const { TokenError } = require('./error')
@@ -16,9 +19,20 @@ const { getAsyncKey, ensurePromiseCallback, assertFiniteNonNegativeNumber } = re
 const { createPrivateKey, createSecretKey } = require('node:crypto')
 const { parse: parseMs } = require('@lukeed/ms')
 
-const supportedAlgorithms = new Set([...hsAlgorithms, ...esAlgorithms, ...rsaAlgorithms, ...edAlgorithms, 'none'])
+const supportedAlgorithms = new Set([
+  ...hsAlgorithms,
+  ...esAlgorithms,
+  ...rsaAlgorithms,
+  ...edAlgorithms,
+  ...mlDsaAlgorithms,
+  'none'
+])
 
 const supportedAlgorithmsList = Array.from(supportedAlgorithms).join(', ')
+
+function invalidPrivateKeyError(algorithm) {
+  return new TokenError(TokenError.codes.invalidKey, `Invalid private key provided for algorithm ${algorithm}.`)
+}
 
 function checkIsCompatibleAlgorithm(expected, actual) {
   const expectedType = expected.slice(0, 2)
@@ -33,10 +47,12 @@ function checkIsCompatibleAlgorithm(expected, actual) {
   } else if (expectedType === 'ES' || expectedType === 'Ed') {
     // ES and Ed must match
     valid = expectedType === actualType || (expectedType === 'ES' && actual === 'ENCRYPTED')
+  } else if (expectedType === 'ML') {
+    valid = expected === actual
   }
 
   if (!valid) {
-    throw new TokenError(TokenError.codes.invalidKey, `Invalid private key provided for algorithm ${expected}.`)
+    throw invalidPrivateKeyError(expected)
   }
 }
 
@@ -50,7 +66,14 @@ function prepareKeyOrSecret(key, algorithm) {
     return createSecretKey(key)
   }
 
-  return createPrivateKey(key)
+  const privateKey = createAsymmetricKey(key, algorithm, createPrivateKey)
+
+  // The algorithm of a passphrase protected key is the declared one, so the key itself is validated here
+  if (!keyCanProduceAlgorithm(privateKey, algorithm)) {
+    throw invalidPrivateKeyError(algorithm)
+  }
+
+  return privateKey
 }
 
 const nonFiniteTimeOptionWarning = { code: 'FAST_JWT_NON_FINITE_TIME_OPTION' }

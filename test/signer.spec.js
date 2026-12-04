@@ -1,10 +1,12 @@
 'use strict'
 
+const { createPrivateKey } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const { describe, test } = require('node:test')
 
 const { createSigner, createVerifier, TokenError, createDecoder } = require('../src')
+const { isMlDsaSupported } = require('../src/crypto')
 
 // Node 20/22 mock timers emit an ExperimentalWarning through the same mocked emitWarning
 function nonFiniteTimeWarningCalls(emitWarningMock) {
@@ -26,7 +28,10 @@ const privateKeys = {
   PPRS: readFileSync(resolve(__dirname, '../benchmarks/keys/pprs-512-private.key')),
   PS: readFileSync(resolve(__dirname, '../benchmarks/keys/ps-512-private.key')),
   Ed25519: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-25519-private.key')),
-  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-private.key'))
+  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-private.key')),
+  'ML-DSA-44': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-44-private.key')),
+  'ML-DSA-65': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-65-private.key')),
+  'ML-DSA-87': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-87-private.key'))
 }
 
 const publicKeys = {
@@ -42,7 +47,10 @@ const publicKeys = {
   PPRS: readFileSync(resolve(__dirname, '../benchmarks/keys/pprs-512-public.key')),
   PS: readFileSync(resolve(__dirname, '../benchmarks/keys/ps-512-public.key')),
   Ed25519: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-25519-public.key')),
-  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-public.key'))
+  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-public.key')),
+  'ML-DSA-44': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-44-public.key')),
+  'ML-DSA-65': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-65-public.key')),
+  'ML-DSA-87': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-87-public.key'))
 }
 
 function sign(payload, options, callback) {
@@ -255,6 +263,65 @@ describe('createSigner', () => {
     token = createSigner({ key: privateKeys.Ed448 })({ a: 1 })
     verification = es448Verifier(token)
     t.assert.equal(verification.header.alg, 'EdDSA')
+  })
+
+  describe('ML-DSA', () => {
+    test('signs a token that verifies with the matching public key', { skip: !isMlDsaSupported() }, t => {
+      const token = sign({ a: 1 }, { algorithm: 'ML-DSA-44', key: privateKeys['ML-DSA-44'] })
+      const verification = createVerifier({ complete: true, key: publicKeys['ML-DSA-44'] })(token)
+
+      t.assert.equal(verification.header.alg, 'ML-DSA-44')
+      t.assert.equal(verification.payload.a, 1)
+    })
+
+    test('autodetects the algorithm from the key', { skip: !isMlDsaSupported() }, t => {
+      const token = sign({ a: 1 }, { key: privateKeys['ML-DSA-65'] })
+      const verification = createVerifier({ complete: true, key: publicKeys['ML-DSA-65'] })(token)
+
+      t.assert.equal(verification.header.alg, 'ML-DSA-65')
+    })
+
+    test('signs a token with a key function', { skip: !isMlDsaSupported() }, async t => {
+      const token = await sign({ a: 1 }, { algorithm: 'ML-DSA-65', key: async () => privateKeys['ML-DSA-65'] })
+      const verification = createVerifier({ complete: true, key: publicKeys['ML-DSA-65'] })(token)
+
+      t.assert.equal(verification.header.alg, 'ML-DSA-65')
+    })
+
+    test('rejects a private key of a different ML-DSA variant', t => {
+      t.assert.throws(() => sign({ a: 1 }, { algorithm: 'ML-DSA-44', key: privateKeys['ML-DSA-65'] }), {
+        message: 'Invalid private key provided for algorithm ML-DSA-44.',
+        code: TokenError.codes.invalidKey
+      })
+    })
+
+    test('rejects a passphrase protected key of a different ML-DSA variant', { skip: !isMlDsaSupported() }, t => {
+      const encryptedKey = createPrivateKey(privateKeys['ML-DSA-44']).export({
+        type: 'pkcs8',
+        format: 'pem',
+        cipher: 'aes-256-cbc',
+        passphrase: 'secret'
+      })
+
+      t.assert.throws(
+        () => sign({ a: 1 }, { algorithm: 'ML-DSA-65', key: { key: encryptedKey, passphrase: 'secret' } }),
+        { message: 'Invalid private key provided for algorithm ML-DSA-65.', code: TokenError.codes.invalidKey }
+      )
+    })
+
+    test('rejects an HMAC secret', t => {
+      t.assert.throws(() => sign({ a: 1 }, { algorithm: 'ML-DSA-44', key: 'secret' }), {
+        message: 'Invalid private key provided for algorithm ML-DSA-44.',
+        code: TokenError.codes.invalidKey
+      })
+    })
+
+    test('fails with an explicit error on runtimes without ML-DSA support', { skip: isMlDsaSupported() }, t => {
+      t.assert.throws(() => sign({ a: 1 }, { algorithm: 'ML-DSA-44', key: privateKeys['ML-DSA-44'] }), {
+        message: 'The ML-DSA-44 algorithm requires Node.js 24.6.0 or later with OpenSSL 3.5 or later.',
+        code: TokenError.codes.unsupportedAlgorithm
+      })
+    })
   })
 
   describe('claims and headers handling', () => {
@@ -677,7 +744,7 @@ describe('createSigner', () => {
 
       t.assert.throws(() => createSigner({ key: 'secret', algorithm: 'FOO' }), {
         message:
-          'The algorithm option must be one of the following values: HS256, HS384, HS512, ES256, ES384, ES512, RS256, RS384, RS512, PS256, PS384, PS512, EdDSA, none.'
+          'The algorithm option must be one of the following values: HS256, HS384, HS512, ES256, ES384, ES512, RS256, RS384, RS512, PS256, PS384, PS512, EdDSA, ML-DSA-44, ML-DSA-65, ML-DSA-87, none.'
       })
     })
 
