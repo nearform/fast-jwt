@@ -59,7 +59,7 @@ The payload must be an object.
 
 If the `key` option is a function, the signer will also accept a Node style callback and will return a promise, supporting therefore both callback and async/await styles.
 
-If the `key` is a passphrase protected private key, the `algorithm` option must be provided and must be either a `RS*` or `ES*` encoded key and the `key` option must be an object with the following structure:
+If the `key` is a passphrase protected private key, the `algorithm` option must be provided and must be either a `RS*`, `ES*` or `ML-DSA*` encoded key and the `key` option must be an object with the following structure:
 
 ```js
 {
@@ -249,25 +249,25 @@ rm "$PRIVATE_PEM.pub"
 
 This is the lisf of currently supported algorithms:
 
-| Name        | Description                                                             |
-| ----------- | ----------------------------------------------------------------------- |
-| `none`      | Empty algorithm - The token signature section will be empty             |
-| `HS256`     | HMAC using SHA-256 hash algorithm                                       |
-| `HS384`     | HMAC using SHA-384 hash algorithm                                       |
-| `HS512`     | HMAC using SHA-512 hash algorithm                                       |
-| `ES256`     | ECDSA using P-256 curve and SHA-256 hash algorithm                      |
-| `ES384`     | ECDSA using P-384 curve and SHA-384 hash algorithm                      |
-| `ES512`     | ECDSA using P-521 curve and SHA-512 hash algorithm                      |
-| `RS256`     | RSASSA-PKCS1-v1_5 using SHA-256 hash algorithm                          |
-| `RS384`     | RSASSA-PKCS1-v1_5 using SHA-384 hash algorithm                          |
-| `RS512`     | RSASSA-PKCS1-v1_5 using SHA-512 hash algorithm                          |
-| `PS256`     | RSASSA-PSS using SHA-256 hash algorithm                                 |
-| `PS384`     | RSASSA-PSS using SHA-384 hash algorithm                                 |
-| `PS512`     | RSASSA-PSS using SHA-512 hash algorithm                                 |
-| `EdDSA`     | EdDSA tokens using Ed25519 or Ed448 keys, only supported on Node.js 12+ |
-| `ML-DSA-44` | ML-DSA tokens using ML-DSA-44 keys, only supported on Node.js 24.6.0+   |
-| `ML-DSA-65` | ML-DSA tokens using ML-DSA-65 keys, only supported on Node.js 24.6.0+   |
-| `ML-DSA-87` | ML-DSA tokens using ML-DSA-87 keys, only supported on Node.js 24.6.0+   |
+| Name        | Description                                                                    |
+| ----------- | ------------------------------------------------------------------------------ |
+| `none`      | Empty algorithm - The token signature section will be empty                    |
+| `HS256`     | HMAC using SHA-256 hash algorithm                                              |
+| `HS384`     | HMAC using SHA-384 hash algorithm                                              |
+| `HS512`     | HMAC using SHA-512 hash algorithm                                              |
+| `ES256`     | ECDSA using P-256 curve and SHA-256 hash algorithm                             |
+| `ES384`     | ECDSA using P-384 curve and SHA-384 hash algorithm                             |
+| `ES512`     | ECDSA using P-521 curve and SHA-512 hash algorithm                             |
+| `RS256`     | RSASSA-PKCS1-v1_5 using SHA-256 hash algorithm                                 |
+| `RS384`     | RSASSA-PKCS1-v1_5 using SHA-384 hash algorithm                                 |
+| `RS512`     | RSASSA-PKCS1-v1_5 using SHA-512 hash algorithm                                 |
+| `PS256`     | RSASSA-PSS using SHA-256 hash algorithm                                        |
+| `PS384`     | RSASSA-PSS using SHA-384 hash algorithm                                        |
+| `PS512`     | RSASSA-PSS using SHA-512 hash algorithm                                        |
+| `EdDSA`     | EdDSA tokens using Ed25519 or Ed448 keys, only supported on Node.js 12+        |
+| `ML-DSA-44` | ML-DSA tokens using ML-DSA-44 keys, requires Node.js 24.6.0+ with OpenSSL 3.5+ |
+| `ML-DSA-65` | ML-DSA tokens using ML-DSA-65 keys, requires Node.js 24.6.0+ with OpenSSL 3.5+ |
+| `ML-DSA-87` | ML-DSA tokens using ML-DSA-87 keys, requires Node.js 24.6.0+ with OpenSSL 3.5+ |
 
 ## Caching
 

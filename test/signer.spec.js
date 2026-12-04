@@ -280,6 +280,13 @@ describe('createSigner', () => {
       t.assert.equal(verification.header.alg, 'ML-DSA-65')
     })
 
+    test('signs a token with a key function', { skip: !isMlDsaSupported() }, async t => {
+      const token = await sign({ a: 1 }, { algorithm: 'ML-DSA-65', key: async () => privateKeys['ML-DSA-65'] })
+      const verification = createVerifier({ complete: true, key: publicKeys['ML-DSA-65'] })(token)
+
+      t.assert.equal(verification.header.alg, 'ML-DSA-65')
+    })
+
     test('rejects a private key of a different ML-DSA variant', t => {
       t.assert.throws(() => sign({ a: 1 }, { algorithm: 'ML-DSA-44', key: privateKeys['ML-DSA-65'] }), {
         message: 'Invalid private key provided for algorithm ML-DSA-44.',
