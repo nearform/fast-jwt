@@ -11,6 +11,7 @@ const {
   detectPrivateKeyAlgorithm,
   ensureSecretIsNotEmpty,
   createAsymmetricKey,
+  keyCanProduceAlgorithm,
   createSignature
 } = require('./crypto')
 const { TokenError } = require('./error')
@@ -28,6 +29,10 @@ const supportedAlgorithms = new Set([
 ])
 
 const supportedAlgorithmsList = Array.from(supportedAlgorithms).join(', ')
+
+function invalidPrivateKeyError(algorithm) {
+  return new TokenError(TokenError.codes.invalidKey, `Invalid private key provided for algorithm ${algorithm}.`)
+}
 
 function checkIsCompatibleAlgorithm(expected, actual) {
   const expectedType = expected.slice(0, 2)
@@ -47,7 +52,7 @@ function checkIsCompatibleAlgorithm(expected, actual) {
   }
 
   if (!valid) {
-    throw new TokenError(TokenError.codes.invalidKey, `Invalid private key provided for algorithm ${expected}.`)
+    throw invalidPrivateKeyError(expected)
   }
 }
 
@@ -61,7 +66,14 @@ function prepareKeyOrSecret(key, algorithm) {
     return createSecretKey(key)
   }
 
-  return createAsymmetricKey(key, algorithm, createPrivateKey)
+  const privateKey = createAsymmetricKey(key, algorithm, createPrivateKey)
+
+  // The algorithm of a passphrase protected key is the declared one, so the key itself is validated here
+  if (!keyCanProduceAlgorithm(privateKey, algorithm)) {
+    throw invalidPrivateKeyError(algorithm)
+  }
+
+  return privateKey
 }
 
 const nonFiniteTimeOptionWarning = { code: 'FAST_JWT_NON_FINITE_TIME_OPTION' }

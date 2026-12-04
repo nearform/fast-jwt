@@ -1,6 +1,6 @@
 'use strict'
 
-const { createHash, createHmac } = require('node:crypto')
+const { createHash, createHmac, sign: nodeSign } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const { describe, test } = require('node:test')
@@ -384,6 +384,18 @@ describe('createVerifier', () => {
 
       t.assert.throws(() => verify(token, { key: publicKeys['ML-DSA-44'] }), {
         message: 'The token algorithm is invalid.'
+      })
+    })
+
+    test('rejects a token labeled with an algorithm the key cannot produce', t => {
+      const header = Buffer.from(JSON.stringify({ alg: 'ML-DSA-44', typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ a: 1 })).toString('base64url')
+      const signature = nodeSign(null, Buffer.from(`${header}.${payload}`), privateKeys.Ed25519).toString('base64url')
+      const token = `${header}.${payload}.${signature}`
+
+      t.assert.throws(() => verify(token, { key: publicKeys.Ed25519, algorithms: ['EdDSA', 'ML-DSA-44'] }), {
+        message: 'The token signature is invalid.',
+        code: TokenError.codes.invalidSignature
       })
     })
 

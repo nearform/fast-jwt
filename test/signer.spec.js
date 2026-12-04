@@ -1,5 +1,6 @@
 'use strict'
 
+const { createPrivateKey } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const { describe, test } = require('node:test')
@@ -292,6 +293,20 @@ describe('createSigner', () => {
         message: 'Invalid private key provided for algorithm ML-DSA-44.',
         code: TokenError.codes.invalidKey
       })
+    })
+
+    test('rejects a passphrase protected key of a different ML-DSA variant', { skip: !isMlDsaSupported() }, t => {
+      const encryptedKey = createPrivateKey(privateKeys['ML-DSA-44']).export({
+        type: 'pkcs8',
+        format: 'pem',
+        cipher: 'aes-256-cbc',
+        passphrase: 'secret'
+      })
+
+      t.assert.throws(
+        () => sign({ a: 1 }, { algorithm: 'ML-DSA-65', key: { key: encryptedKey, passphrase: 'secret' } }),
+        { message: 'Invalid private key provided for algorithm ML-DSA-65.', code: TokenError.codes.invalidKey }
+      )
     })
 
     test('rejects an HMAC secret', t => {

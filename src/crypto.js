@@ -46,6 +46,7 @@ const hsAlgorithms = new Set(['HS256', 'HS384', 'HS512'])
 const esAlgorithms = new Set(['ES256', 'ES384', 'ES512'])
 const rsaAlgorithms = new Set(['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512'])
 const edAlgorithms = new Set(['EdDSA'])
+const edKeyTypes = ['ed25519', 'ed448']
 const ecCurves = {
   '1.2.840.10045.3.1.7': { bits: '256', names: ['P-256', 'prime256v1'] },
   '1.3.132.0.10': { bits: '256', names: ['secp256k1'] },
@@ -119,6 +120,19 @@ function createAsymmetricKey(key, algorithm, createKey) {
   }
 
   return createKey(key)
+}
+
+// Only the algorithms whose signature scheme comes from the key can carry a mismatched label
+function keyCanProduceAlgorithm(key, algorithm) {
+  if (algorithm === 'EdDSA') {
+    return edKeyTypes.includes(key.asymmetricKeyType)
+  }
+
+  if (mlDsaAlgorithms.has(algorithm)) {
+    return key.asymmetricKeyType === algorithm.toLowerCase()
+  }
+
+  return true
 }
 
 function cacheSet(cache, key, value, error) {
@@ -447,6 +461,10 @@ function verifySignature(algorithm, key, input, signature) {
         return false
       }
     } else if (type === 'Ed' || type === 'ML') {
+      if (!keyCanProduceAlgorithm(key, algorithm)) {
+        return false
+      }
+
       return directVerify(undefined, Buffer.from(input, 'utf-8'), key, signature)
     }
 
@@ -478,6 +496,7 @@ module.exports = {
   mlDsaAlgorithms,
   isMlDsaSupported,
   createAsymmetricKey,
+  keyCanProduceAlgorithm,
   detectPrivateKeyAlgorithm,
   detectPublicKeyAlgorithms,
   ensureSecretIsNotEmpty,
