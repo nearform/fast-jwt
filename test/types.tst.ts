@@ -195,3 +195,12 @@ expect(decodedJwt.header).type.toBe<Record<string, any>>()
 expect(decodedJwt.payload).type.toBe<any>()
 expect(decodedJwt.signature).type.toBe<string>()
 expect(decodedJwt.input).type.toBe<string>()
+
+// ML-DSA algorithms are valid signer and verifier options
+createSigner({ key: 'KEY', algorithm: 'ML-DSA-44' })
+createSigner({ key: 'KEY', algorithm: 'ML-DSA-65' })
+createSigner({ key: 'KEY', algorithm: 'ML-DSA-87' })
+createVerifier({ key: 'KEY', algorithms: ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'] })
+
+// The unsupported algorithm error code is part of the public surface
+expect(TOKEN_ERROR_CODES.unsupportedAlgorithm).type.toBe<'FAST_JWT_UNSUPPORTED_ALGORITHM'>()

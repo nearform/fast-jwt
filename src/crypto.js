@@ -7,6 +7,7 @@ const {
   createSign,
   timingSafeEqual,
   createPublicKey,
+  generateKeyPairSync,
   constants: {
     RSA_PKCS1_PSS_PADDING,
     RSA_PSS_SALTLEN_DIGEST,
@@ -41,16 +42,25 @@ const pemBeginMatcher = /-----BEGIN [A-Z0-9 ]+?-----/
 const privateKeysCache = new Cache(1000)
 const publicKeysCache = new Cache(1000)
 
-const hsAlgorithms = ['HS256', 'HS384', 'HS512']
-const esAlgorithms = ['ES256', 'ES384', 'ES512']
-const rsaAlgorithms = ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512']
-const edAlgorithms = ['EdDSA']
+const hsAlgorithms = new Set(['HS256', 'HS384', 'HS512'])
+const esAlgorithms = new Set(['ES256', 'ES384', 'ES512'])
+const rsaAlgorithms = new Set(['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512'])
+const edAlgorithms = new Set(['EdDSA'])
+const edKeyTypes = ['ed25519', 'ed448']
 const ecCurves = {
   '1.2.840.10045.3.1.7': { bits: '256', names: ['P-256', 'prime256v1'] },
   '1.3.132.0.10': { bits: '256', names: ['secp256k1'] },
   '1.3.132.0.34': { bits: '384', names: ['P-384', 'secp384r1'] },
   '1.3.132.0.35': { bits: '512', names: ['P-521', 'secp521r1'] }
 }
+
+const mlDsaOids = {
+  '2.16.840.1.101.3.4.3.17': 'ML-DSA-44',
+  '2.16.840.1.101.3.4.3.18': 'ML-DSA-65',
+  '2.16.840.1.101.3.4.3.19': 'ML-DSA-87'
+}
+
+const mlDsaAlgorithms = new Set(Object.values(mlDsaOids))
 
 const PrivateKey = asn.define('PrivateKey', function () {
   this.seq().obj(
@@ -82,6 +92,47 @@ function ensureSecretIsNotEmpty(secret) {
   if (secret.length === 0) {
     throw new TokenError(TokenError.codes.invalidKey, 'The key cannot be an empty string or buffer.')
   }
+}
+
+// ML-DSA needs a runtime with OpenSSL 3.5 or later: probing it turns an opaque
+// "unsupported key type" failure into an explicit, actionable error.
+let mlDsaSupport
+
+function isMlDsaSupported() {
+  if (mlDsaSupport === undefined) {
+    try {
+      generateKeyPairSync('ml-dsa-44')
+      mlDsaSupport = true
+    } catch {
+      mlDsaSupport = false
+    }
+  }
+
+  return mlDsaSupport
+}
+
+function createAsymmetricKey(key, algorithm, createKey) {
+  if (mlDsaAlgorithms.has(algorithm) && !isMlDsaSupported()) {
+    throw new TokenError(
+      TokenError.codes.unsupportedAlgorithm,
+      `The ${algorithm} algorithm requires Node.js 24.6.0 or later with OpenSSL 3.5 or later.`
+    )
+  }
+
+  return createKey(key)
+}
+
+// Only the algorithms whose signature scheme comes from the key can carry a mismatched label
+function keyCanProduceAlgorithm(key, algorithm) {
+  if (algorithm === 'EdDSA') {
+    return edKeyTypes.includes(key.asymmetricKeyType)
+  }
+
+  if (algorithm.startsWith('ML')) {
+    return mlDsaAlgorithms.has(algorithm) && key.asymmetricKeyType === algorithm.toLowerCase()
+  }
+
+  return true
 }
 
 function cacheSet(cache, key, value, error) {
@@ -149,7 +200,7 @@ function assertNotAsymmetricJwkJson(trimmedKey) {
 function performDetectPrivateKeyAlgorithm(key, providedAlgorithm) {
   const trimmedKey = key.trim()
 
-  if (hsAlgorithms.includes(providedAlgorithm)) {
+  if (hsAlgorithms.has(providedAlgorithm)) {
     // the key string might look like a public/private key, but it should be used as a raw string
     return providedAlgorithm
   }
@@ -192,6 +243,10 @@ function performDetectPrivateKeyAlgorithm(key, providedAlgorithm) {
       keyData = PrivateKey.decode(pem, 'pem', { label: 'PRIVATE KEY' })
       oid = keyData.algorithm.algorithm.join('.')
 
+      if (mlDsaOids[oid]) {
+        return mlDsaOids[oid]
+      }
+
       switch (oid) {
         case '1.2.840.113549.1.1.1': // RSA
           return 'RS256'
@@ -224,7 +279,7 @@ function performDetectPublicKeyAlgorithms(key) {
     assertNotAsymmetricJwkJson(trimmedKey)
 
     // Not a PEM, assume a plain secret
-    return hsAlgorithms
+    return [...hsAlgorithms]
   }
 
   const publicKeyPemMatch = pem.match(publicKeyPemMatcher)
@@ -233,7 +288,7 @@ function performDetectPublicKeyAlgorithms(key) {
     throw new TokenError(TokenError.codes.invalidKey, 'Private keys are not supported for verifying.')
   } else if (publicKeyPemMatch && publicKeyPemMatch[1] === 'RSA') {
     // pkcs1 format - Can only be RSA key
-    return rsaAlgorithms
+    return [...rsaAlgorithms]
   } else if (!publicKeyPemMatch && !pem.startsWith(publicKeyX509CertMatcher)) {
     // The leading PEM header is neither a public key nor a certificate. Refuse
     // rather than scanning past it (asn1 would) so this matches the private path
@@ -249,11 +304,15 @@ function performDetectPublicKeyAlgorithms(key) {
 
   const keyData = PublicKey.decode(resolvedKey, 'pem', { label: 'PUBLIC KEY' })
   const oid = keyData.algorithm.algorithm.join('.')
+  if (mlDsaOids[oid]) {
+    return [mlDsaOids[oid]]
+  }
+
   let curveId
 
   switch (oid) {
     case '1.2.840.113549.1.1.1': // RSA
-      return rsaAlgorithms
+      return [...rsaAlgorithms]
     case '1.2.840.10045.2.1': // EC
       curveId = keyData.algorithm.parameters.join('.')
       break
@@ -294,7 +353,8 @@ function detectPrivateKeyAlgorithm(key, providedAlgorithm) {
     const detectedAlgorithm = performDetectPrivateKeyAlgorithm(key, providedAlgorithm)
 
     if (detectedAlgorithm === 'ENCRYPTED') {
-      return cacheSet(privateKeysCache, key, providedAlgorithm)
+      // The algorithm of an encrypted key is the one supplied by the caller, so it must not be cached
+      return providedAlgorithm
     }
     return cacheSet(privateKeysCache, key, detectedAlgorithm)
   } catch (e) {
@@ -314,7 +374,7 @@ function detectPublicKeyAlgorithms(key, providedAlgorithms) {
 
   // If all provided algorithms are HS, skip detection and caching entirely
   // since the key might look like a PEM but should be used as a raw HMAC secret
-  if (providedAlgorithms && providedAlgorithms.length && providedAlgorithms.every(a => hsAlgorithms.includes(a))) {
+  if (providedAlgorithms && providedAlgorithms.length && providedAlgorithms.every(a => hsAlgorithms.has(a))) {
     return providedAlgorithms
   }
 
@@ -376,7 +436,9 @@ function createSignature(algorithm, key, input) {
         raw = createSign(alg).update(input).sign(options).toString('base64')
         break
       case 'Ed':
+      case 'ML':
         raw = directSign(undefined, Buffer.from(input, 'utf-8'), key).toString('base64')
+        break
     }
 
     return raw.replace(base64UrlMatcher, base64UrlReplacer)
@@ -399,7 +461,11 @@ function verifySignature(algorithm, key, input, signature) {
       } catch {
         return false
       }
-    } else if (type === 'Ed') {
+    } else if (type === 'Ed' || type === 'ML') {
+      if (!keyCanProduceAlgorithm(key, algorithm)) {
+        return false
+      }
+
       return directVerify(undefined, Buffer.from(input, 'utf-8'), key, signature)
     }
 
@@ -428,6 +494,10 @@ module.exports = {
   rsaAlgorithms,
   esAlgorithms,
   edAlgorithms,
+  mlDsaAlgorithms,
+  isMlDsaSupported,
+  createAsymmetricKey,
+  keyCanProduceAlgorithm,
   detectPrivateKeyAlgorithm,
   detectPublicKeyAlgorithms,
   ensureSecretIsNotEmpty,
