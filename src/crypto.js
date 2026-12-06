@@ -128,8 +128,8 @@ function keyCanProduceAlgorithm(key, algorithm) {
     return edKeyTypes.includes(key.asymmetricKeyType)
   }
 
-  if (mlDsaAlgorithms.has(algorithm)) {
-    return key.asymmetricKeyType === algorithm.toLowerCase()
+  if (algorithm.startsWith('ML')) {
+    return mlDsaAlgorithms.has(algorithm) && key.asymmetricKeyType === algorithm.toLowerCase()
   }
 
   return true

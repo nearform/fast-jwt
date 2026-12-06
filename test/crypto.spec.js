@@ -1,7 +1,7 @@
 'use strict'
 
 const { describe, test } = require('node:test')
-const { createHmac, generateKeyPairSync } = require('node:crypto')
+const { createHmac, createPublicKey, generateKeyPairSync } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 
@@ -11,7 +11,9 @@ const {
   rsaAlgorithms,
   mlDsaAlgorithms,
   detectPrivateKeyAlgorithm,
-  detectPublicKeyAlgorithms
+  detectPublicKeyAlgorithms,
+  keyCanProduceAlgorithm,
+  isMlDsaSupported
 } = require('../src/crypto')
 
 const start = Math.floor(Date.now() / 1000)
@@ -291,6 +293,16 @@ describe('detectPrivateKeyAlgorithm', () => {
     for (const prefix of leadingNonWhitespacePrefixes) {
       t.assert.equal(detectPrivateKeyAlgorithm(prefix + privateKeys.ES256.toString('utf-8')), 'ES256')
     }
+  })
+})
+
+describe('keyCanProduceAlgorithm', () => {
+  test('an ML-DSA key can only produce its own registered variant', { skip: !isMlDsaSupported() }, t => {
+    const key = createPublicKey(publicKeys['ML-DSA-44'])
+
+    t.assert.equal(keyCanProduceAlgorithm(key, 'ML-DSA-44'), true)
+    t.assert.equal(keyCanProduceAlgorithm(key, 'ML-DSA-65'), false)
+    t.assert.equal(keyCanProduceAlgorithm(key, 'ML-DSA-99'), false)
   })
 })
 
