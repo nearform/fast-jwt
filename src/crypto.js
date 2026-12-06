@@ -353,7 +353,8 @@ function detectPrivateKeyAlgorithm(key, providedAlgorithm) {
     const detectedAlgorithm = performDetectPrivateKeyAlgorithm(key, providedAlgorithm)
 
     if (detectedAlgorithm === 'ENCRYPTED') {
-      return cacheSet(privateKeysCache, key, providedAlgorithm)
+      // The algorithm of an encrypted key is the one supplied by the caller, so it must not be cached
+      return providedAlgorithm
     }
     return cacheSet(privateKeysCache, key, detectedAlgorithm)
   } catch (e) {

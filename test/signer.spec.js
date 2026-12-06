@@ -266,6 +266,14 @@ describe('createSigner', () => {
   })
 
   describe('ML-DSA', () => {
+    const encryptedPrivateKey = () =>
+      createPrivateKey(privateKeys['ML-DSA-44']).export({
+        type: 'pkcs8',
+        format: 'pem',
+        cipher: 'aes-256-cbc',
+        passphrase: 'secret'
+      })
+
     test('signs a token that verifies with the matching public key', { skip: !isMlDsaSupported() }, t => {
       const token = sign({ a: 1 }, { algorithm: 'ML-DSA-44', key: privateKeys['ML-DSA-44'] })
       const verification = createVerifier({ complete: true, key: publicKeys['ML-DSA-44'] })(token)
@@ -296,17 +304,37 @@ describe('createSigner', () => {
     })
 
     test('rejects a passphrase protected key of a different ML-DSA variant', { skip: !isMlDsaSupported() }, t => {
-      const encryptedKey = createPrivateKey(privateKeys['ML-DSA-44']).export({
-        type: 'pkcs8',
-        format: 'pem',
-        cipher: 'aes-256-cbc',
-        passphrase: 'secret'
-      })
+      const encryptedKey = encryptedPrivateKey()
 
       t.assert.throws(
         () => sign({ a: 1 }, { algorithm: 'ML-DSA-65', key: { key: encryptedKey, passphrase: 'secret' } }),
         { message: 'Invalid private key provided for algorithm ML-DSA-65.', code: TokenError.codes.invalidKey }
       )
+    })
+
+    test('signs a token with a passphrase protected key', { skip: !isMlDsaSupported() }, t => {
+      const encryptedKey = encryptedPrivateKey()
+
+      const token = sign({ a: 1 }, { algorithm: 'ML-DSA-44', key: { key: encryptedKey, passphrase: 'secret' } })
+      const verification = createVerifier({ complete: true, key: publicKeys['ML-DSA-44'] })(token)
+
+      t.assert.equal(verification.header.alg, 'ML-DSA-44')
+      t.assert.equal(verification.payload.a, 1)
+    })
+
+    test('signs a token with a passphrase protected key after a rejected variant', { skip: !isMlDsaSupported() }, t => {
+      const encryptedKey = encryptedPrivateKey()
+
+      t.assert.throws(
+        () => sign({ a: 1 }, { algorithm: 'ML-DSA-65', key: { key: encryptedKey, passphrase: 'secret' } }),
+        { message: 'Invalid private key provided for algorithm ML-DSA-65.', code: TokenError.codes.invalidKey }
+      )
+
+      const token = sign({ a: 1 }, { algorithm: 'ML-DSA-44', key: { key: encryptedKey, passphrase: 'secret' } })
+      const verification = createVerifier({ complete: true, key: publicKeys['ML-DSA-44'] })(token)
+
+      t.assert.equal(verification.header.alg, 'ML-DSA-44')
+      t.assert.equal(verification.payload.a, 1)
     })
 
     test('rejects an HMAC secret', t => {

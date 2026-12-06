@@ -23,6 +23,7 @@ const privateKeys = {
   ES512: readFileSync(resolve(__dirname, '../benchmarks/keys/es-512-private.key')),
   RS: readFileSync(resolve(__dirname, '../benchmarks/keys/rs-512-private.key')),
   PS: readFileSync(resolve(__dirname, '../benchmarks/keys/ps-512-private.key')),
+  PPRS: readFileSync(resolve(__dirname, '../benchmarks/keys/pprs-512-private.key')),
   Ed25519: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-25519-private.key')),
   Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-private.key')),
   'ML-DSA-44': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-44-private.key')),
@@ -140,6 +141,12 @@ describe('detectPrivateKeyAlgorithm', () => {
       t.assert.equal(detectPrivateKeyAlgorithm(privateKey), algorithm)
     })
   }
+
+  test('the algorithm of an encrypted key is the one provided and it is not cached', t => {
+    t.assert.equal(detectPrivateKeyAlgorithm(privateKeys.PPRS, 'RS256'), 'RS256')
+    t.assert.equal(detectPrivateKeyAlgorithm(privateKeys.PPRS, 'ES256'), 'ES256')
+  })
+
   test('malformed or encrypted key objects must be rejected', t => {
     t.assert.throws(() => detectPrivateKeyAlgorithm({}), {
       message: 'The private key must be a string or a buffer.'
