@@ -1,6 +1,6 @@
 'use strict'
 
-const { createHash, createHmac } = require('node:crypto')
+const { createHash, createHmac, createSecretKey } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 const { describe, test } = require('node:test')
@@ -2952,6 +2952,124 @@ describe('createVerifier', () => {
 
       const payload = await verifier(token)
       t.assert.strictEqual(payload.sub, 'asymmetric-user')
+    })
+  })
+
+  describe('GHSA-x5p4-mc3j-gqf5: Empty HMAC secret without a length property', () => {
+    const emptyKeyError = {
+      code: 'FAST_JWT_INVALID_KEY',
+      message: 'The key cannot be an empty string or buffer.'
+    }
+
+    // An HMAC-only allowlist skips the string-or-buffer key type check, so these keys reach the empty-secret guard
+    const emptyKeyCases = [
+      {
+        description: 'rejects an empty ArrayBuffer key with algorithms HS256',
+        key: new ArrayBuffer(0)
+      },
+      {
+        description: 'rejects an empty SharedArrayBuffer key with algorithms HS256',
+        key: new SharedArrayBuffer(0)
+      },
+      {
+        description: 'rejects an empty DataView key with algorithms HS256',
+        key: new DataView(new ArrayBuffer(0))
+      },
+      {
+        description: 'rejects a zero-length DataView over a non-empty buffer with algorithms HS256',
+        key: new DataView(new ArrayBuffer(8), 0, 0)
+      },
+      {
+        description: 'rejects a detached ArrayBuffer key with algorithms HS256',
+        key: (() => {
+          const buffer = new ArrayBuffer(8)
+          structuredClone(buffer, { transfer: [buffer] })
+          return buffer
+        })()
+      },
+      {
+        description: 'rejects an empty resizable ArrayBuffer key with algorithms HS256',
+        key: new ArrayBuffer(0, { maxByteLength: 16 })
+      }
+    ]
+
+    for (const { description, key } of emptyKeyCases) {
+      test(description, t => {
+        t.assert.throws(() => createVerifier({ key, algorithms: ['HS256'] }), emptyKeyError)
+      })
+    }
+
+    // Existing behaviour, unchanged by the fix: a mixed allowlist runs the key type check before the empty-secret guard
+    test('non-regression: rejects an empty ArrayBuffer key with a mixed HMAC and RSA allowlist on its type', t => {
+      t.assert.throws(() => createVerifier({ key: new ArrayBuffer(0), algorithms: ['HS256', 'RS256'] }), {
+        code: 'FAST_JWT_INVALID_KEY',
+        message: 'The public key must be a string or a buffer.'
+      })
+    })
+
+    // An HMAC-only allowlist skips the key type check in algorithm detection, so the secret's own type check applies
+    const unsupportedKeyCases = [
+      {
+        description: 'rejects an empty String object key with algorithms HS256 as an unsupported type',
+        key: new String(''),
+        received: 'an instance of String'
+      },
+      {
+        description: 'rejects a non-empty String object key with algorithms HS256 as an unsupported type',
+        key: new String('a-real-32-byte-hmac-secret-value'),
+        received: 'an instance of String'
+      },
+      {
+        description: 'rejects a plain object key with algorithms HS256 as an unsupported type',
+        key: {},
+        received: 'an instance of Object'
+      },
+      {
+        description: 'rejects an empty array key with algorithms HS256 as an unsupported type',
+        key: [],
+        received: 'an instance of Array'
+      },
+      {
+        description: 'rejects a KeyObject key with algorithms HS256 as an unsupported type',
+        key: createSecretKey(Buffer.from('a-real-32-byte-hmac-secret-value')),
+        received: 'an instance of SecretKeyObject'
+      },
+      {
+        description: 'rejects a null-prototype object key with algorithms HS256 as an unsupported type',
+        key: Object.create(null),
+        received: '[Object: null prototype] {}'
+      }
+    ]
+
+    for (const { description, key, received } of unsupportedKeyCases) {
+      test(description, t => {
+        t.assert.throws(() => createVerifier({ key, algorithms: ['HS256'] }), {
+          code: 'FAST_JWT_INVALID_KEY',
+          message: `The "key" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView. Received ${received}`
+        })
+      })
+    }
+
+    // Existing behaviour: a key from another realm fails instanceof but is a supported type
+    test('non-regression: still verifies a token with an ArrayBuffer key from another realm', t => {
+      const secret = Buffer.from('a-real-32-byte-hmac-secret-value')
+      const foreignBuffer = vm.runInNewContext(`new ArrayBuffer(${secret.length})`)
+      new Uint8Array(foreignBuffer).set(secret)
+      const token = createSigner({ key: secret, noTimestamp: true })({ sub: 'alice' })
+
+      t.assert.ok(!(foreignBuffer instanceof ArrayBuffer))
+      const verifier = createVerifier({ key: foreignBuffer, algorithms: ['HS256'] })
+      t.assert.deepStrictEqual(verifier(token), { sub: 'alice' })
+    })
+
+    // Existing behaviour, unchanged by the fix: a non-empty secret of these types still verifies
+    test('non-regression: still verifies a token with a non-empty ArrayBuffer key', t => {
+      const secret = new TextEncoder().encode('a-real-32-byte-hmac-secret-value')
+      const signer = createSigner({ key: Buffer.from(secret), noTimestamp: true })
+      const token = signer({ sub: 'alice' })
+      const verifier = createVerifier({ key: secret.buffer, algorithms: ['HS256'] })
+
+      t.assert.deepStrictEqual(verifier(token), { sub: 'alice' })
     })
   })
 

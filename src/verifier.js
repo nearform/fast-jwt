@@ -6,7 +6,13 @@ const Cache = require('mnemonist/lru-cache')
 
 const safeRegex = require('safe-regex2')
 
-const { hsAlgorithms, verifySignature, detectPublicKeyAlgorithms, ensureSecretIsNotEmpty } = require('./crypto')
+const {
+  hsAlgorithms,
+  verifySignature,
+  detectPublicKeyAlgorithms,
+  ensureSecretTypeIsSupported,
+  ensureSecretIsNotEmpty
+} = require('./crypto')
 const createDecoder = require('./decoder')
 const { TokenError } = require('./error')
 const { getAsyncKey, ensurePromiseCallback, hashToken, assertFiniteNonNegativeNumber } = require('./utils')
@@ -37,6 +43,7 @@ function prepareKeyOrSecret(key, isSecret) {
   }
 
   if (isSecret) {
+    ensureSecretTypeIsSupported(key)
     ensureSecretIsNotEmpty(key)
     return createSecretKey(key)
   }

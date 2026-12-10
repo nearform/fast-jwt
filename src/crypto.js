@@ -17,6 +17,10 @@ const {
   sign: directSign,
   verify: directVerify
 } = require('node:crypto')
+const {
+  inspect,
+  types: { isAnyArrayBuffer }
+} = require('node:util')
 const { joseToDer, derToJose } = require('ecdsa-sig-formatter')
 const Cache = require('mnemonist/lru-cache')
 const { TokenError } = require('./error')
@@ -77,9 +81,32 @@ function base64UrlReplacer(c) {
   return encoderMap[c]
 }
 
-// An HMAC over an empty key authenticates nothing; shared so signer and verifier stay in step
+// Mirrors how Node describes the received value in its ERR_INVALID_ARG_TYPE messages
+function describeReceivedValue(value) {
+  if (value.constructor && value.constructor.name) {
+    return `an instance of ${value.constructor.name}`
+  }
+
+  return inspect(value, { depth: -1 })
+}
+
+// Rejects with a TokenError what createSecretKey would reject with a Node TypeError. Strings are
+// converted to a Buffer before this point. Uses realm-independent checks, so a key created in
+// another realm (vm context, worker) is not rejected the way an instanceof check would.
+function ensureSecretTypeIsSupported(secret) {
+  if (!ArrayBuffer.isView(secret) && !isAnyArrayBuffer(secret)) {
+    throw new TokenError(
+      TokenError.codes.invalidKey,
+      `The "key" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView. Received ${describeReceivedValue(secret)}`
+    )
+  }
+}
+
+// An HMAC over an empty key authenticates nothing; shared so signer and verifier stay in step.
+// Measured in bytes so keys without a .length (ArrayBuffer, SharedArrayBuffer, DataView) are
+// caught too (GHSA-x5p4-mc3j-gqf5).
 function ensureSecretIsNotEmpty(secret) {
-  if (secret.length === 0) {
+  if (Buffer.byteLength(secret) === 0) {
     throw new TokenError(TokenError.codes.invalidKey, 'The key cannot be an empty string or buffer.')
   }
 }
@@ -430,6 +457,7 @@ module.exports = {
   edAlgorithms,
   detectPrivateKeyAlgorithm,
   detectPublicKeyAlgorithms,
+  ensureSecretTypeIsSupported,
   ensureSecretIsNotEmpty,
   createSignature,
   verifySignature

@@ -8,6 +8,7 @@ const {
   rsaAlgorithms,
   edAlgorithms,
   detectPrivateKeyAlgorithm,
+  ensureSecretTypeIsSupported,
   ensureSecretIsNotEmpty,
   createSignature
 } = require('./crypto')
@@ -46,6 +47,7 @@ function prepareKeyOrSecret(key, algorithm) {
   }
 
   if (algorithm[0] === 'H') {
+    ensureSecretTypeIsSupported(key)
     ensureSecretIsNotEmpty(key)
     return createSecretKey(key)
   }

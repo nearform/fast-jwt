@@ -649,6 +649,14 @@ describe('createSigner', () => {
       t.assert.strictEqual(signingError.message, emptyKeyError.message)
     })
 
+    test('rejects a key/passphrase object with an HMAC algorithm as an unsupported type', t => {
+      t.assert.throws(() => createSigner({ key: { key: 'secret', passphrase: 'passphrase' }, algorithm: 'HS256' }), {
+        code: 'FAST_JWT_INVALID_KEY',
+        message:
+          'The "key" argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView. Received an instance of Object'
+      })
+    })
+
     test('keeps rejecting a static empty string key as an invalid option', t => {
       t.assert.throws(() => createSigner({ key: '' }), {
         code: 'FAST_JWT_INVALID_OPTION',
