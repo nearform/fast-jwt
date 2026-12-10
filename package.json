@@ -1,6 +1,6 @@
 {
   "name": "fast-jwt",
-  "version": "6.3.7",
+  "version": "6.3.8",
   "description": "Fast JSON Web Token implementation",
   "author": "NearForm Ltd",
   "homepage": "https://github.com/nearform/fast-jwt",
