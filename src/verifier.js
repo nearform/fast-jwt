@@ -127,7 +127,8 @@ function cacheSet(
 
   if (value instanceof TokenError) {
     const ttl = typeof errorCacheTTL === 'function' ? errorCacheTTL(value) : errorCacheTTL
-    cacheValue[2] = clockTimestamp + clockTolerance + ttl
+    // clockTolerance applies to the time claims of a token, not to how long an error is kept
+    cacheValue[2] = clockTimestamp + ttl
     cache.set(cacheKeyBuilder(token), cacheValue)
     return value
   }
