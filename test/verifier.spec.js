@@ -2251,6 +2251,84 @@ describe('createVerifier', () => {
 
       t.mock.timers.reset()
     })
+
+    test('default errorCacheTTL should not cache errors when clockTolerance is set', async t => {
+      t.mock.timers.enable({ now: 0 })
+
+      const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhIjoxfQ.57TF7smP9XDhIexBqPC-F1toZReYZLWb_YRU5tv0sxM'
+      let calls = 0
+      const verifier = createVerifier({
+        key: async () => {
+          if (++calls === 1) {
+            throw new Error('key temporarily unavailable')
+          }
+          return 'secret'
+        },
+        cache: true,
+        clockTolerance: 60000
+      })
+
+      await t.assert.rejects(async () => verifier(token), { code: 'FAST_JWT_KEY_FETCHING_ERROR' })
+
+      // The key is fetched again instead of replaying the error
+      t.mock.timers.tick(1000)
+      t.assert.deepStrictEqual(await verifier(token), { a: 1 })
+      t.assert.strictEqual(calls, 2)
+
+      t.mock.timers.reset()
+    })
+
+    test('errors should have ttl equal to errorCacheTTL when clockTolerance is set', async t => {
+      t.mock.timers.enable({ now: 0 })
+      const errorCacheTTL = 20000
+      const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhIjoxfQ.57TF7smP9XDhIexBqPC-F1toZReYZLWb_YRU5tv0sxM'
+      const verifier = createVerifier({
+        key: async () => {
+          throw new Error('invalid')
+        },
+        cache: true,
+        clockTolerance: 60000,
+        errorCacheTTL
+      })
+
+      await t.assert.rejects(async () => verifier(token))
+      t.assert.deepStrictEqual(verifier.cache.get(hashToken(token))[2], errorCacheTTL)
+
+      t.mock.timers.reset()
+    })
+
+    test('errors should be replayed until errorCacheTTL elapses when clockTolerance is set', async t => {
+      t.mock.timers.enable({ now: 0 })
+      const errorCacheTTL = 20000
+      const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhIjoxfQ.57TF7smP9XDhIexBqPC-F1toZReYZLWb_YRU5tv0sxM'
+      let calls = 0
+      const verifier = createVerifier({
+        key: async () => {
+          if (++calls === 1) {
+            throw new Error('key temporarily unavailable')
+          }
+          return 'secret'
+        },
+        cache: true,
+        clockTolerance: 60000,
+        errorCacheTTL
+      })
+
+      await t.assert.rejects(async () => verifier(token), { code: 'FAST_JWT_KEY_FETCHING_ERROR' })
+      t.assert.strictEqual(calls, 1)
+
+      // At errorCacheTTL the error is still replayed, without calling the key function
+      t.mock.timers.tick(errorCacheTTL)
+      await t.assert.rejects(async () => verifier(token), { code: 'FAST_JWT_KEY_FETCHING_ERROR' })
+      t.assert.strictEqual(calls, 1)
+
+      // One millisecond later the key is fetched again
+      t.mock.timers.tick(1)
+      t.assert.deepStrictEqual(await verifier(token), { a: 1 })
+      t.assert.strictEqual(calls, 2)
+
+      t.mock.timers.reset()
+    })
   })
 
   describe('unsafe RegExp warnings', () => {
