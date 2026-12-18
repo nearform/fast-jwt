@@ -135,7 +135,8 @@ function cacheSet(
   // Each bound mirrors its validator in createVerifier
   cacheValue[1] = !ignoreNotBefore && typeof payload.nbf === 'number' ? payload.nbf * 1000 - clockTolerance : 0
 
-  let expiresAt = clockTimestamp + clockTolerance + cacheTTL
+  // cacheTTL is a cap on the cache entry; clockTolerance applies to the time claims below
+  let expiresAt = clockTimestamp + cacheTTL
 
   if (!ignoreExpiration && typeof payload.exp === 'number') {
     expiresAt = Math.min(expiresAt, payload.exp * 1000 + clockTolerance)

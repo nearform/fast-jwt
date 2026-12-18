@@ -2010,6 +2010,38 @@ describe('createVerifier', () => {
       })
     })
 
+    test('should not extend cacheTTL on cached tokens by clockTolerance', async t => {
+      t.mock.timers.enable({ now: 100000 })
+      const cacheTTL = 20000
+      const token = createSigner({ key: 'secret', noTimestamp: true })({ a: 1 })
+      let calls = 0
+      const verifier = createVerifier({
+        key: async () => {
+          calls++
+          return 'secret'
+        },
+        cache: true,
+        cacheTTL,
+        clockTolerance: 60000
+      })
+
+      t.assert.deepStrictEqual(await verifier(token), { a: 1 })
+      t.assert.strictEqual(calls, 1)
+      t.assert.deepStrictEqual(verifier.cache.get(hashToken(token)), [{ a: 1 }, 0, 100000 + cacheTTL])
+
+      // At cacheTTL the cached entry is still used, without calling the key function
+      t.mock.timers.tick(cacheTTL)
+      t.assert.deepStrictEqual(await verifier(token), { a: 1 })
+      t.assert.strictEqual(calls, 1)
+
+      // One millisecond later the token is verified again
+      t.mock.timers.tick(1)
+      t.assert.deepStrictEqual(await verifier(token), { a: 1 })
+      t.assert.strictEqual(calls, 2)
+
+      t.mock.timers.reset()
+    })
+
     test('should enforce a maxAge of 0 on cached tokens', t => {
       assertCacheMatchesUncached(t, {
         signerOptions: {},
