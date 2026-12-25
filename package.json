@@ -72,7 +72,7 @@
     "jsonwebtoken": "^9.0.2",
     "mitata": "^1.0.34",
     "prettier": "^3.4.2",
-    "tstyche": "^7.1.0",
+    "tstyche": "^8.0.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.65.0"
   },
