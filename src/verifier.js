@@ -10,6 +10,7 @@ const {
   hsAlgorithms,
   verifySignature,
   detectPublicKeyAlgorithms,
+  ensureSecretTypeIsSupported,
   ensureSecretIsNotEmpty,
   createAsymmetricKey
 } = require('./crypto')
@@ -43,6 +44,7 @@ function prepareKeyOrSecret(key, algorithm) {
   }
 
   if (hsAlgorithms.has(algorithm)) {
+    ensureSecretTypeIsSupported(key)
     ensureSecretIsNotEmpty(key)
     return createSecretKey(key)
   }

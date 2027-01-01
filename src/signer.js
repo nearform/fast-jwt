@@ -9,6 +9,7 @@ const {
   edAlgorithms,
   mlDsaAlgorithms,
   detectPrivateKeyAlgorithm,
+  ensureSecretTypeIsSupported,
   ensureSecretIsNotEmpty,
   createAsymmetricKey,
   keyCanProduceAlgorithm,
@@ -62,6 +63,7 @@ function prepareKeyOrSecret(key, algorithm) {
   }
 
   if (algorithm[0] === 'H') {
+    ensureSecretTypeIsSupported(key)
     ensureSecretIsNotEmpty(key)
     return createSecretKey(key)
   }
