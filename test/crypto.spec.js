@@ -1,12 +1,20 @@
 'use strict'
 
 const { describe, test } = require('node:test')
-const { createHmac, generateKeyPairSync } = require('node:crypto')
+const { createHmac, createPublicKey, generateKeyPairSync } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 
 const { createVerifier, createSigner } = require('../src')
-const { hsAlgorithms, rsaAlgorithms, detectPrivateKeyAlgorithm, detectPublicKeyAlgorithms } = require('../src/crypto')
+const {
+  hsAlgorithms,
+  rsaAlgorithms,
+  mlDsaAlgorithms,
+  detectPrivateKeyAlgorithm,
+  detectPublicKeyAlgorithms,
+  keyCanProduceAlgorithm,
+  isMlDsaSupported
+} = require('../src/crypto')
 
 const start = Math.floor(Date.now() / 1000)
 
@@ -17,8 +25,12 @@ const privateKeys = {
   ES512: readFileSync(resolve(__dirname, '../benchmarks/keys/es-512-private.key')),
   RS: readFileSync(resolve(__dirname, '../benchmarks/keys/rs-512-private.key')),
   PS: readFileSync(resolve(__dirname, '../benchmarks/keys/ps-512-private.key')),
+  PPRS: readFileSync(resolve(__dirname, '../benchmarks/keys/pprs-512-private.key')),
   Ed25519: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-25519-private.key')),
-  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-private.key'))
+  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-private.key')),
+  'ML-DSA-44': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-44-private.key')),
+  'ML-DSA-65': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-65-private.key')),
+  'ML-DSA-87': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-87-private.key'))
 }
 
 const publicKeys = {
@@ -29,13 +41,16 @@ const publicKeys = {
   RS: readFileSync(resolve(__dirname, '../benchmarks/keys/rs-512-public.key')),
   PS: readFileSync(resolve(__dirname, '../benchmarks/keys/ps-512-public.key')),
   Ed25519: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-25519-public.key')),
-  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-public.key'))
+  Ed448: readFileSync(resolve(__dirname, '../benchmarks/keys/ed-448-public.key')),
+  'ML-DSA-44': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-44-public.key')),
+  'ML-DSA-65': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-65-public.key')),
+  'ML-DSA-87': readFileSync(resolve(__dirname, '../benchmarks/keys/ml-dsa-87-public.key'))
 }
 
 const detectedAlgorithms = {
-  HS: hsAlgorithms,
-  RS: rsaAlgorithms,
-  PS: rsaAlgorithms
+  HS: [...hsAlgorithms],
+  RS: [...rsaAlgorithms],
+  PS: [...rsaAlgorithms]
 }
 
 const invalidPrivatePKCS8 = `-----BEGIN PRIVATE KEY-----
@@ -120,6 +135,19 @@ describe('detectPrivateKeyAlgorithm', () => {
       t.assert.deepStrictEqual(detectPrivateKeyAlgorithm(privateKey), 'EdDSA')
     })
   }
+
+  for (const algorithm of mlDsaAlgorithms) {
+    const privateKey = privateKeys[algorithm]
+
+    test(`${algorithm} keys should be recognized as ${algorithm}`, t => {
+      t.assert.equal(detectPrivateKeyAlgorithm(privateKey), algorithm)
+    })
+  }
+
+  test('the algorithm of an encrypted key is the one provided and it is not cached', t => {
+    t.assert.equal(detectPrivateKeyAlgorithm(privateKeys.PPRS, 'RS256'), 'RS256')
+    t.assert.equal(detectPrivateKeyAlgorithm(privateKeys.PPRS, 'ES256'), 'ES256')
+  })
 
   test('malformed or encrypted key objects must be rejected', t => {
     t.assert.throws(() => detectPrivateKeyAlgorithm({}), {
@@ -268,6 +296,16 @@ describe('detectPrivateKeyAlgorithm', () => {
   })
 })
 
+describe('keyCanProduceAlgorithm', () => {
+  test('an ML-DSA key can only produce its own registered variant', { skip: !isMlDsaSupported() }, t => {
+    const key = createPublicKey(publicKeys['ML-DSA-44'])
+
+    t.assert.equal(keyCanProduceAlgorithm(key, 'ML-DSA-44'), true)
+    t.assert.equal(keyCanProduceAlgorithm(key, 'ML-DSA-65'), false)
+    t.assert.equal(keyCanProduceAlgorithm(key, 'ML-DSA-99'), false)
+  })
+})
+
 describe('detectPublicKeyAlgorithms', () => {
   for (const type of ['HS', 'ES', 'RS', 'PS']) {
     for (const bits of [256, 384, 512]) {
@@ -293,6 +331,13 @@ describe('detectPublicKeyAlgorithms', () => {
     })
   }
 
+  for (const algorithm of mlDsaAlgorithms) {
+    const publicKey = publicKeys[algorithm]
+
+    test(`${algorithm} keys should be recognized as ${algorithm}`, t => {
+      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(publicKey), [algorithm])
+    })
+  }
   test('empty key should return "none"', t => {
     t.assert.equal(detectPublicKeyAlgorithms(), 'none')
   })
@@ -366,7 +411,10 @@ describe('detectPublicKeyAlgorithms', () => {
   // an RSA/EC/Ed public key to be misclassified as an HMAC secret.
   test('RSA public key with leading whitespace must be detected as RSA (not HMAC)', t => {
     for (const prefix of leadingWhitespacePrefixes) {
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(prefix + publicKeys.RS.toString('utf-8')), rsaAlgorithms)
+      t.assert.deepStrictEqual(
+        detectPublicKeyAlgorithms(prefix + publicKeys.RS.toString('utf-8')),
+        detectedAlgorithms.RS
+      )
     }
   })
 
@@ -439,7 +487,7 @@ describe('detectPublicKeyAlgorithms', () => {
     test('a bare array of symmetric (kty=oct) JWKs is still usable as an HMAC secret', t => {
       const keys = [{ kty: 'oct', k: 'c2VjcmV0c2VjcmV0c2VjcmV0' }]
 
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(JSON.stringify(keys)), hsAlgorithms)
+      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(JSON.stringify(keys)), detectedAlgorithms.HS)
     })
 
     test('rejects a JWK/JWKS with leading or trailing whitespace', t => {
@@ -454,15 +502,15 @@ describe('detectPublicKeyAlgorithms', () => {
     test('a genuine symmetric (kty=oct) JWK is still usable as an HMAC secret', t => {
       const jwk = { kty: 'oct', k: 'c2VjcmV0c2VjcmV0c2VjcmV0' }
 
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(JSON.stringify(jwk)), hsAlgorithms)
+      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(JSON.stringify(jwk)), detectedAlgorithms.HS)
     })
 
     test('a plain non-JSON string is still usable as an HMAC secret', t => {
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms('some-plain-secret'), hsAlgorithms)
+      t.assert.deepStrictEqual(detectPublicKeyAlgorithms('some-plain-secret'), detectedAlgorithms.HS)
     })
 
     test('malformed JSON-looking text falls back to a plain secret without throwing', t => {
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms('{not valid json'), hsAlgorithms)
+      t.assert.deepStrictEqual(detectPublicKeyAlgorithms('{not valid json'), detectedAlgorithms.HS)
     })
   })
 
@@ -470,7 +518,10 @@ describe('detectPublicKeyAlgorithms', () => {
   // asymmetric public key to be misclassified as an HMAC secret (RSA -> HS256 confusion).
   test('RSA public key with non-whitespace prefix must be detected as RSA (not HMAC)', t => {
     for (const prefix of leadingNonWhitespacePrefixes) {
-      t.assert.deepStrictEqual(detectPublicKeyAlgorithms(prefix + publicKeys.RS.toString('utf-8')), rsaAlgorithms)
+      t.assert.deepStrictEqual(
+        detectPublicKeyAlgorithms(prefix + publicKeys.RS.toString('utf-8')),
+        detectedAlgorithms.RS
+      )
     }
   })
 

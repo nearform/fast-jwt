@@ -11,7 +11,8 @@ const {
   verifySignature,
   detectPublicKeyAlgorithms,
   ensureSecretTypeIsSupported,
-  ensureSecretIsNotEmpty
+  ensureSecretIsNotEmpty,
+  createAsymmetricKey
 } = require('./crypto')
 const createDecoder = require('./decoder')
 const { TokenError } = require('./error')
@@ -37,18 +38,18 @@ function checkAreCompatibleAlgorithms(expected, actual) {
   )
 }
 
-function prepareKeyOrSecret(key, isSecret) {
+function prepareKeyOrSecret(key, algorithm) {
   if (typeof key === 'string') {
     key = Buffer.from(key, 'utf-8')
   }
 
-  if (isSecret) {
+  if (hsAlgorithms.has(algorithm)) {
     ensureSecretTypeIsSupported(key)
     ensureSecretIsNotEmpty(key)
     return createSecretKey(key)
   }
 
-  return createPublicKey(key)
+  return createAsymmetricKey(key, algorithm, createPublicKey)
 }
 
 function isRegExpLike(value) {
@@ -476,7 +477,7 @@ function verify(
         validationContext.allowedAlgorithms = availableAlgorithms
       }
 
-      currentKey = prepareKeyOrSecret(currentKey, availableAlgorithms[0] === hsAlgorithms[0])
+      currentKey = prepareKeyOrSecret(currentKey, availableAlgorithms[0])
 
       verifyToken(currentKey, decoded, validationContext)
     } catch (e) {
@@ -562,7 +563,7 @@ module.exports = function createVerifier(options) {
       allowedAlgorithms = availableAlgorithms
     }
 
-    key = prepareKeyOrSecret(key, hsAlgorithms.includes(availableAlgorithms[0]))
+    key = prepareKeyOrSecret(key, availableAlgorithms[0])
   }
 
   assertFiniteNonNegativeNumber(clockTimestamp, 'clockTimestamp')

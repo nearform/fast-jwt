@@ -4,6 +4,7 @@ const TOKEN_ERROR_CODES = {
   invalidType: 'FAST_JWT_INVALID_TYPE', //  Invalid token type
   invalidOption: 'FAST_JWT_INVALID_OPTION', // The option object is not valid
   invalidAlgorithm: 'FAST_JWT_INVALID_ALGORITHM', //  The token algorithm is invalid
+  unsupportedAlgorithm: 'FAST_JWT_UNSUPPORTED_ALGORITHM', // The algorithm is not supported by the runtime
   invalidClaimType: 'FAST_JWT_INVALID_CLAIM_TYPE', // The claim type is not supported
   invalidClaimValue: 'FAST_JWT_INVALID_CLAIM_VALUE', // The claim type is not a positive integer or an number array
   invalidKey: 'FAST_JWT_INVALID_KEY', // The key is not a string or a buffer or is unsupported
